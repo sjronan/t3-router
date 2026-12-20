@@ -1,0 +1,370 @@
+{
+  "version": 1,
+  "settings": {
+    "cache_dir": "~/.t3/caches",
+    "antigravity_quota_url": "http://127.0.0.1:3774/quota",
+    "ledger_path": "~/.config/t3-router/ledger.jsonl",
+    "stale_after_minutes": 120,
+    "reservation_ttl_minutes": 15,
+    "affinity_ttl_minutes": 5,
+    "weekly_critical_pct": 90.0,
+    "session_critical_pct": 85.0,
+    "session_batch_block_pct": 80.0,
+    "orchestrator_weekly_reserve_pct": 20.0,
+    "orchestrator_session_reserve_pct": 30.0,
+    "expiring_hours_threshold": 24.0,
+    "expiring_min_headroom_pct": 20.0,
+    "soft_expiring_hours_threshold": 72.0,
+    "soft_expiring_min_headroom_pct": 45.0,
+    "surplus_slack_threshold": 10.0,
+    "scarce_slack_threshold": -10.0,
+    "max_concurrent_per_provider": 4,
+    "rework_demote_threshold": 0.25,
+    "rework_min_samples": 8,
+    "tier_cost_pct": {
+      "T1": 1.5,
+      "T2": 0.8,
+      "T3": 0.3,
+      "T4": 0.1
+    }
+  },
+  "providers": {
+    "codex": {
+      "display_name": "Codex Max",
+      "lab": "openai",
+      "source": "t3_cache",
+      "cache_file": "codex.json",
+      "capacity_weight": 1.0,
+      "primary_weekly_bucket": "primary"
+    },
+    "claudeAgent": {
+      "display_name": "Claude Max #1",
+      "lab": "anthropic",
+      "source": "t3_cache",
+      "cache_file": "claudeAgent.json",
+      "capacity_weight": 1.0,
+      "primary_weekly_bucket": "seven_day"
+    },
+    "claude-second": {
+      "display_name": "Claude Max #2",
+      "lab": "anthropic",
+      "source": "t3_cache",
+      "cache_file": "claude-second.json",
+      "capacity_weight": 1.0,
+      "primary_weekly_bucket": "seven_day"
+    },
+    "antigravity": {
+      "display_name": "Gemini Ultra (Antigravity)",
+      "lab": "google",
+      "source": "http_antigravity",
+      "capacity_weight": 1.0,
+      "primary_weekly_bucket": "gemini-weekly"
+    },
+    "muse": {
+      "display_name": "Muse Max",
+      "lab": "meta",
+      "source": "t3_cache",
+      "cache_file": "muse.json",
+      "capacity_weight": 1.0,
+      "primary_weekly_bucket": "weekly"
+    },
+    "grok": {
+      "display_name": "Grok Max",
+      "lab": "xai",
+      "source": "t3_cache",
+      "cache_file": "grok.json",
+      "capacity_weight": 1.0,
+      "primary_weekly_bucket": "subscription"
+    }
+  },
+  "lanes": [
+    {
+      "id": "codex:gpt-6.3-astra",
+      "providerInstanceId": "codex",
+      "model": "gpt-6.3-astra",
+      "lab": "openai",
+      "tier": "T1",
+      "orchestrator_eligible": true,
+      "t1_only": true,
+      "buckets": [["codex", "primary"]],
+      "options_by_tier": {
+        "T1": [{"id": "reasoningEffort", "value": "high"}],
+        "T2": [{"id": "reasoningEffort", "value": "medium"}],
+        "T3": [{"id": "reasoningEffort", "value": "low"}],
+        "T4": [{"id": "reasoningEffort", "value": "low"}]
+      }
+    },
+    {
+      "id": "claudeAgent:claude-opus-5-5",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "lab": "anthropic",
+      "tier": "T1",
+      "orchestrator_eligible": true,
+      "buckets": [["claudeAgent", "seven_day"]],
+      "options_by_tier": {
+        "T1": [{"id": "effort", "value": "high"}],
+        "T2": [{"id": "effort", "value": "medium"}],
+        "T3": [{"id": "effort", "value": "low"}],
+        "T4": [{"id": "effort", "value": "low"}]
+      }
+    },
+    {
+      "id": "claude-second:claude-opus-5-5",
+      "providerInstanceId": "claude-second",
+      "model": "claude-opus-5-5",
+      "lab": "anthropic",
+      "tier": "T1",
+      "orchestrator_eligible": true,
+      "buckets": [["claude-second", "seven_day"]],
+      "options_by_tier": {
+        "T1": [{"id": "effort", "value": "high"}],
+        "T2": [{"id": "effort", "value": "medium"}],
+        "T3": [{"id": "effort", "value": "low"}],
+        "T4": [{"id": "effort", "value": "low"}]
+      }
+    },
+    {
+      "id": "claudeAgent:claude-fable-5-2",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-fable-5-2",
+      "lab": "anthropic",
+      "tier": "T1",
+      "orchestrator_eligible": false,
+      "t1_only": true,
+      "buckets": [["claudeAgent", "seven_day"], ["claudeAgent", "seven_day_fable"]],
+      "options_by_tier": {
+        "T1": [{"id": "effort", "value": "high"}],
+        "T2": [{"id": "effort", "value": "medium"}],
+        "T3": [{"id": "effort", "value": "low"}],
+        "T4": [{"id": "effort", "value": "low"}]
+      }
+    },
+    {
+      "id": "claude-second:claude-fable-5-2",
+      "providerInstanceId": "claude-second",
+      "model": "claude-fable-5-2",
+      "lab": "anthropic",
+      "tier": "T1",
+      "orchestrator_eligible": false,
+      "t1_only": true,
+      "buckets": [["claude-second", "seven_day"], ["claude-second", "seven_day_fable"]],
+      "options_by_tier": {
+        "T1": [{"id": "effort", "value": "high"}],
+        "T2": [{"id": "effort", "value": "medium"}],
+        "T3": [{"id": "effort", "value": "low"}],
+        "T4": [{"id": "effort", "value": "low"}]
+      }
+    },
+    {
+      "id": "antigravity:gemini-4-neon",
+      "providerInstanceId": "antigravity",
+      "model": "gemini-4-neon",
+      "lab": "google",
+      "tier": "T1",
+      "orchestrator_eligible": true,
+      "buckets": [["antigravity", "gemini-weekly"], ["antigravity", "gemini-5h"]],
+      "options_by_tier": {
+        "T1": [{"id": "thought_level", "value": "high"}],
+        "T2": [{"id": "thought_level", "value": "medium"}],
+        "T3": [{"id": "thought_level", "value": "low"}],
+        "T4": [{"id": "thought_level", "value": "low"}]
+      }
+    },
+    {
+      "id": "antigravity:claude-opus-5-5",
+      "providerInstanceId": "antigravity",
+      "model": "claude-opus-5-5",
+      "lab": "anthropic",
+      "tier": "T1",
+      "orchestrator_eligible": false,
+      "buckets": [["antigravity", "3p-weekly"], ["antigravity", "3p-5h"]],
+      "options_by_tier": {
+        "T1": [{"id": "thought_level", "value": "high"}],
+        "T2": [{"id": "thought_level", "value": "medium"}],
+        "T3": [{"id": "thought_level", "value": "low"}],
+        "T4": [{"id": "thought_level", "value": "low"}]
+      }
+    },
+    {
+      "id": "muse:muse-wonder-full-1.0",
+      "providerInstanceId": "muse",
+      "model": "muse-wonder-full-1.0",
+      "lab": "meta",
+      "tier": "T1",
+      "orchestrator_eligible": false,
+      "buckets": [["muse", "weekly"], ["muse", "session"]],
+      "options_by_tier": {
+        "T1": [{"id": "reasoningEffort", "value": "high"}],
+        "T2": [{"id": "reasoningEffort", "value": "medium"}],
+        "T3": [{"id": "reasoningEffort", "value": "low"}],
+        "T4": [{"id": "reasoningEffort", "value": "low"}]
+      }
+    },
+    {
+      "id": "codex:gpt-6.2-sol",
+      "providerInstanceId": "codex",
+      "model": "gpt-6.2-sol",
+      "lab": "openai",
+      "tier": "T2",
+      "review_eligible_t1": true,
+      "buckets": [["codex", "primary"]],
+      "options_by_tier": {
+        "T1": [{"id": "reasoningEffort", "value": "high"}],
+        "T2": [{"id": "reasoningEffort", "value": "medium"}],
+        "T3": [{"id": "reasoningEffort", "value": "low"}],
+        "T4": [{"id": "reasoningEffort", "value": "low"}]
+      }
+    },
+    {
+      "id": "claudeAgent:claude-sonnet-5-5",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-sonnet-5-5",
+      "lab": "anthropic",
+      "tier": "T2",
+      "buckets": [["claudeAgent", "seven_day"]],
+      "options_by_tier": {
+        "T2": [{"id": "effort", "value": "medium"}],
+        "T3": [{"id": "effort", "value": "low"}],
+        "T4": [{"id": "effort", "value": "low"}]
+      }
+    },
+    {
+      "id": "claude-second:claude-sonnet-5-5",
+      "providerInstanceId": "claude-second",
+      "model": "claude-sonnet-5-5",
+      "lab": "anthropic",
+      "tier": "T2",
+      "buckets": [["claude-second", "seven_day"]],
+      "options_by_tier": {
+        "T2": [{"id": "effort", "value": "medium"}],
+        "T3": [{"id": "effort", "value": "low"}],
+        "T4": [{"id": "effort", "value": "low"}]
+      }
+    },
+    {
+      "id": "antigravity:claude-sonnet-5-5",
+      "providerInstanceId": "antigravity",
+      "model": "claude-sonnet-5-5",
+      "lab": "anthropic",
+      "tier": "T2",
+      "buckets": [["antigravity", "3p-weekly"], ["antigravity", "3p-5h"]],
+      "options_by_tier": {
+        "T2": [{"id": "thought_level", "value": "medium"}],
+        "T3": [{"id": "thought_level", "value": "low"}],
+        "T4": [{"id": "thought_level", "value": "low"}]
+      }
+    },
+    {
+      "id": "antigravity:gemini-4-carbon",
+      "providerInstanceId": "antigravity",
+      "model": "gemini-4-carbon",
+      "lab": "google",
+      "tier": "T2",
+      "buckets": [["antigravity", "gemini-weekly"], ["antigravity", "gemini-5h"]],
+      "options_by_tier": {
+        "T2": [{"id": "thought_level", "value": "medium"}],
+        "T3": [{"id": "thought_level", "value": "low"}],
+        "T4": [{"id": "thought_level", "value": "low"}]
+      }
+    },
+    {
+      "id": "muse:muse-wonder-1.0",
+      "providerInstanceId": "muse",
+      "model": "muse-wonder-1.0",
+      "lab": "meta",
+      "tier": "T2",
+      "buckets": [["muse", "weekly"], ["muse", "session"]],
+      "options_by_tier": {
+        "T2": [{"id": "reasoningEffort", "value": "medium"}],
+        "T3": [{"id": "reasoningEffort", "value": "low"}],
+        "T4": [{"id": "reasoningEffort", "value": "low"}]
+      }
+    },
+    {
+      "id": "grok:grok-4.7",
+      "providerInstanceId": "grok",
+      "model": "grok-4.7",
+      "lab": "xai",
+      "tier": "T2",
+      "buckets": [["grok", "subscription"]],
+      "options_by_tier": {
+        "T2": [{"id": "reasoningEffort", "value": "medium"}],
+        "T3": [{"id": "reasoningEffort", "value": "low"}],
+        "T4": [{"id": "reasoningEffort", "value": "low"}]
+      }
+    },
+    {
+      "id": "codex:gpt-6-luna",
+      "providerInstanceId": "codex",
+      "model": "gpt-6-luna",
+      "lab": "openai",
+      "tier": "T3",
+      "buckets": [["codex", "primary"]],
+      "options_by_tier": {
+        "T3": [{"id": "reasoningEffort", "value": "low"}],
+        "T4": [{"id": "reasoningEffort", "value": "low"}]
+      }
+    },
+    {
+      "id": "claudeAgent:claude-haiku-5-5",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-haiku-5-5",
+      "lab": "anthropic",
+      "tier": "T3",
+      "buckets": [["claudeAgent", "seven_day"]],
+      "options_by_tier": {
+        "T3": [{"id": "effort", "value": "low"}],
+        "T4": [{"id": "effort", "value": "low"}]
+      }
+    },
+    {
+      "id": "claude-second:claude-haiku-5-5",
+      "providerInstanceId": "claude-second",
+      "model": "claude-haiku-5-5",
+      "lab": "anthropic",
+      "tier": "T3",
+      "buckets": [["claude-second", "seven_day"]],
+      "options_by_tier": {
+        "T3": [{"id": "effort", "value": "low"}],
+        "T4": [{"id": "effort", "value": "low"}]
+      }
+    },
+    {
+      "id": "antigravity:gemini-4-hydrogen",
+      "providerInstanceId": "antigravity",
+      "model": "gemini-4-hydrogen",
+      "lab": "google",
+      "tier": "T3",
+      "buckets": [["antigravity", "gemini-weekly"], ["antigravity", "gemini-5h"]],
+      "options_by_tier": {
+        "T3": [{"id": "thought_level", "value": "low"}],
+        "T4": [{"id": "thought_level", "value": "low"}]
+      }
+    },
+    {
+      "id": "muse:muse-spark-1.3",
+      "providerInstanceId": "muse",
+      "model": "muse-spark-1.3",
+      "lab": "meta",
+      "tier": "T3",
+      "buckets": [["muse", "weekly"], ["muse", "session"]],
+      "options_by_tier": {
+        "T3": [{"id": "reasoningEffort", "value": "low"}],
+        "T4": [{"id": "reasoningEffort", "value": "minimal"}]
+      }
+    },
+    {
+      "id": "grok:grok-4.7-build-fast",
+      "providerInstanceId": "grok",
+      "model": "grok-4.7-build-fast",
+      "lab": "xai",
+      "tier": "T3",
+      "buckets": [["grok", "subscription"]],
+      "options_by_tier": {
+        "T3": [{"id": "reasoningEffort", "value": "low"}],
+        "T4": [{"id": "reasoningEffort", "value": "low"}]
+      }
+    }
+  ]
+}

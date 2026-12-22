@@ -361,14 +361,14 @@ def test_affinity_key_cache_warmth_stickiness(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     payloads = _sample_payloads()
     payloads["muse"]["usageLimits"]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
-    # Prior pick 2 minutes ago on claude-second:claude-sonnet-5-5 with affinityKey="fc-pr42"
+    # Prior pick 2 minutes ago on claude-second:claude-sonnet-5-6 with affinityKey="fc-pr42"
     prior_entries = [
         {
             "event": "pick",
             "ts": "2026-12-13T18:40:00Z",
             "routeId": "rt-prev-1",
             "affinityKey": "fc-pr42",
-            "laneId": "claude-second:claude-sonnet-5-5",
+            "laneId": "claude-second:claude-sonnet-5-6",
             "providerInstanceId": "claude-second",
             "estimatedCostPct": 0.8,
             "buckets": [["claude-second", "seven_day"]],
@@ -378,7 +378,7 @@ def test_affinity_key_cache_warmth_stickiness(tmp_path: Path) -> None:
             "event": "outcome",
             "ts": "2026-12-13T18:41:00Z",
             "routeId": "rt-prev-1",
-            "laneId": "claude-second:claude-sonnet-5-5",
+            "laneId": "claude-second:claude-sonnet-5-6",
             "status": "ok",
         },
     ]
@@ -392,7 +392,7 @@ def test_affinity_key_cache_warmth_stickiness(tmp_path: Path) -> None:
         affinity_key="fc-pr42",
         dry_run=True,
     )
-    assert res["picks"][0]["laneId"] == "claude-second:claude-sonnet-5-5"
+    assert res["picks"][0]["laneId"] == "claude-second:claude-sonnet-5-6"
     assert "cache_warm" in res["picks"][0]["reason"]
 
     # If the prior attempt errored, affinity must NOT keep sticking to the failed lane.
@@ -473,14 +473,14 @@ def test_circuit_breaker_resolves_lane_id_from_pick_and_ignores_charter_rejected
             x
             for i in range(10)
             for x in (
-                {"event": "pick", "ts": "2026-12-13T18:10:00Z", "routeId": f"rt-rej-{i}", "laneId": "claudeAgent:claude-opus-5-5", "providerInstanceId": "claudeAgent", "buckets": [["claudeAgent", "seven_day"]], "dryRun": False},
+                {"event": "pick", "ts": "2026-12-13T18:10:00Z", "routeId": f"rt-rej-{i}", "laneId": "claudeAgent:claude-opus-5-6", "providerInstanceId": "claudeAgent", "buckets": [["claudeAgent", "seven_day"]], "dryRun": False},
                 {"event": "outcome", "ts": "2026-12-13T18:11:00Z", "routeId": f"rt-rej-{i}", "laneId": None, "status": "rejected", "notes": "charter override"},
             )
         ],
     ]
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=entries)
     assert snap.lane_health["muse:muse-wonder-full-1.0"]["errorsLast3In1h"] == 2
-    assert "claudeAgent:claude-opus-5-5" not in snap.lane_health
+    assert "claudeAgent:claude-opus-5-6" not in snap.lane_health
 
     res = rc.pick_routes(cfg, snap, task_tier="T1", kind="build", orchestrator="codex", dry_run=True)
     assert res["picks"][0]["laneId"] != "muse:muse-wonder-full-1.0"

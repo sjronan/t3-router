@@ -33,7 +33,7 @@ Stop and report to the user instead of launching Wave `N+1` if:
    - **Constraints / Charter:** `pinned_orchestrator` (if any), `exclude_providers`/`allow_providers`, merge policy (`full-stop` vs `full-send`), and non-obvious gotchas
 4. **Pick the Wave `N+1` master orchestrator:**
    - Call `quota_status` (`t3_router` MCP) and `orchestrator_capabilities` (if not already called in this thread).
-   - **Eligible orchestrators only:** `claudeAgent` (`claude-opus-5-5`), `claude-second` (`claude-opus-5-5`), `antigravity` (`gemini-4-neon`), `codex` (`gpt-6.3-astra`). **Never pick Grok or Muse as master orchestrator.**
+   - **Eligible orchestrators only:** `claudeAgent` (`claude-opus-5-6`), `claude-second` (`claude-opus-5-6`), `antigravity` (`gemini-4-neon`), `codex` (`gpt-6.3-astra`). **Never pick Grok or Muse as master orchestrator.**
    - **If the user pinned a lab** (e.g. *"orchestrate on Claude"* or *"Astra only"*): stay on that lab in a fresh thread (for Claude, choose whichever of `claudeAgent` or `claude-second` has more headroom unless excluded by charter).
    - **If unpinned** (or pinned sub is `SCARCE`/`CRITICAL` and the user allowed rotation): pick `recommendedOrchestrator` from `quota_status`.
 5. **Launch Wave `N+1` via `t3_thread_launch`:**

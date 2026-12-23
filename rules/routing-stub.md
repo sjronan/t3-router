@@ -1,6 +1,6 @@
 <!-- t3-router:begin -->
 ## Subscription-Aware Delegation (`t3_router` MCP / `~/bin/t3-route`)
-Keep your own subscription's tokens for orchestration; route delegated children across all 6 subscriptions (`codex`, `claudeAgent`, `claude-second`, `antigravity`, `muse`, `grok`) by live quota and pacing.
+Keep your own subscription's tokens for orchestration; route delegated children across all 6 subscriptions (`codex`, `claudeAgent`, `claude-second`, `antigravity`, `muse`, `cursor`) by live quota and pacing.
 - **Overhead floor:** Keep <3-tool-call tasks or tight interactive loops inline.
 - **Batch & route before spawning:** For `N >= 2` independent children, call `quota_route(tier="T1"|"T2"|"T3"|"T4", kind=..., orchestrator="<your providerInstanceId>", count=N)` once (pass `exclude_providers`/`allow_providers` for project charters) and launch all `N` `delegate_task` calls in **one parallel turn** using the returned `target` verbatim.
 - **Compact child replies (≤15 lines):** In every delegation brief, require ≤15-line replies (`DONE|PARTIAL|BLOCKED` + 1 sentence, 1–3 lines quoted proof, `Files changed`, `Out of scope`); write long logs/tables to a file and return the path.

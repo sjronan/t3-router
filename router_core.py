@@ -415,9 +415,12 @@ def _extract_credit_alerts(
     primary_used_pct: float,
     bucket_used_map: dict[str, float],
     now: dt.datetime,
+    bucket_hours_left_map: dict[str, float | None] | None = None,
+    primary_hours_left: float | None = None,
 ) -> list[CreditAlert]:
     if not isinstance(reset_credits, dict):
         return []
+    hrs_map = bucket_hours_left_map or {}
     alerts: list[CreditAlert] = []
     options = reset_credits.get("options")
     if isinstance(options, list) and options:
@@ -431,12 +434,10 @@ def _extract_credit_alerts(
             hrs = (exp - now).total_seconds() / 3600.0 if exp else None
             cid = str(opt.get("creditId") or "reset")
             label = str(opt.get("label") or cid)
-            rebate_pct = (
-                bucket_used_map.get("seven_day_fable", primary_used_pct)
-                if "fable" in cid.lower() or "fable" in label.lower()
-                else primary_used_pct
-            )
-            rec = _credit_recommendation(rebate_pct, hrs)
+            is_fable = "fable" in cid.lower() or "fable" in label.lower()
+            rebate_pct = bucket_used_map.get("seven_day_fable", primary_used_pct) if is_fable else primary_used_pct
+            win_hrs = hrs_map.get("seven_day_fable", primary_hours_left) if is_fable else primary_hours_left
+            rec = _credit_recommendation(rebate_pct, hrs, window_hours_left=win_hrs)
             alerts.append(CreditAlert(provider, cid, label, cnt, exp, hrs, rebate_pct, rec))
     else:
         cnt = int(reset_credits.get("availableCount") or 0)
@@ -444,13 +445,19 @@ def _extract_credit_alerts(
             exp = parse_iso_utc(reset_credits.get("nextExpiresAt"))
             hrs = (exp - now).total_seconds() / 3600.0 if exp else None
             cid = str(reset_credits.get("nextCreditId") or "weekly_reset")
-            rec = _credit_recommendation(primary_used_pct, hrs)
+            rec = _credit_recommendation(primary_used_pct, hrs, window_hours_left=primary_hours_left)
             alerts.append(CreditAlert(provider, cid, "Weekly reset credit", cnt, exp, hrs, primary_used_pct, rec))
     return alerts
 
 
-def _credit_recommendation(used_pct: float, hours_to_expiry: float | None) -> str:
+def _credit_recommendation(
+    used_pct: float,
+    hours_to_expiry: float | None,
+    window_hours_left: float | None = None,
+) -> str:
     if used_pct >= 75.0:
+        if window_hours_left is not None and window_hours_left <= 2.0:
+            return "WAIT_FOR_AUTO_RESET"
         return "REDEEM_WORTHWHILE"
     if hours_to_expiry is not None and hours_to_expiry <= 72.0 and used_pct < 30.0:
         return "LOW_VALUE_LET_LAPSE"
@@ -517,7 +524,9 @@ def load_quota_snapshot(
 
             primary_id = pmeta.get("primary_weekly_bucket")
             primary_used = 0.0
+            primary_hours_left: float | None = None
             bucket_used_map: dict[str, float] = {}
+            bucket_hours_left_map: dict[str, float | None] = {}
             for w in ul["windows"]:
                 if not isinstance(w, dict):
                     continue
@@ -535,11 +544,21 @@ def load_quota_snapshot(
                 )
                 snap.buckets[(prov_id, bid)] = bs
                 bucket_used_map[bid] = used
+                bucket_hours_left_map[bid] = bs.hours_left
                 if bid == primary_id:
                     primary_used = used
+                    primary_hours_left = bs.hours_left
 
             snap.credit_alerts.extend(
-                _extract_credit_alerts(prov_id, ul.get("resetCredits"), primary_used, bucket_used_map, now_dt)
+                _extract_credit_alerts(
+                    prov_id,
+                    ul.get("resetCredits"),
+                    primary_used,
+                    bucket_used_map,
+                    now_dt,
+                    bucket_hours_left_map=bucket_hours_left_map,
+                    primary_hours_left=primary_hours_left,
+                )
             )
 
         elif source == "http_antigravity":
@@ -1179,7 +1198,14 @@ def format_status_human(report: dict[str, Any], compact: bool = False) -> str:
             wb = [b for b in p.get("buckets", []) if b["kind"] != "session"]
             if not wb:
                 continue
-            b = next((x for x in wb if x["bucketId"] in ("primary", "seven_day", "gemini-weekly", "weekly", "subscription")), wb[0])
+            b = next(
+                (
+                    x
+                    for x in wb
+                    if x["bucketId"] in ("primary", "seven_day", "gemini-weekly", "weekly", "subscription", "totalPercentUsed")
+                ),
+                wb[0],
+            )
             hrs = f"/{b['hoursLeft']:.0f}h" if b.get("hoursLeft") is not None else ""
             extra = ""
             b3p = next((x for x in wb if x["bucketId"] == "3p-weekly"), None)

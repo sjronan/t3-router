@@ -76,7 +76,7 @@ TOOLS: list[dict[str, Any]] = [
                     "type": "string",
                     "description": (
                         "Active parent thread providerInstanceId (codex, claudeAgent, claude-second, "
-                        "antigravity, muse, grok) so its own subscription is protected."
+                        "antigravity, muse, cursor) so its own subscription is protected."
                     ),
                 },
                 "exclude_lab": {

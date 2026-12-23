@@ -68,13 +68,13 @@
       "capacity_weight": 1.0,
       "primary_weekly_bucket": "weekly"
     },
-    "grok": {
-      "display_name": "Grok Max",
+    "cursor": {
+      "display_name": "Grok Build",
       "lab": "xai",
       "source": "t3_cache",
-      "cache_file": "grok.json",
+      "cache_file": "cursor.json",
       "capacity_weight": 1.0,
-      "primary_weekly_bucket": "subscription"
+      "primary_weekly_bucket": "totalPercentUsed"
     }
   },
   "lanes": [
@@ -282,16 +282,16 @@
       }
     },
     {
-      "id": "grok:grok-4.7",
-      "providerInstanceId": "grok",
+      "id": "cursor:grok-4.7",
+      "providerInstanceId": "cursor",
       "model": "grok-4.7",
       "lab": "xai",
       "tier": "T2",
-      "buckets": [["grok", "subscription"]],
+      "buckets": [["cursor", "totalPercentUsed"], ["cursor", "apiPercentUsed"]],
       "options_by_tier": {
-        "T2": [{"id": "reasoningEffort", "value": "medium"}],
-        "T3": [{"id": "reasoningEffort", "value": "low"}],
-        "T4": [{"id": "reasoningEffort", "value": "low"}]
+        "T2": [{"id": "reasoning_effort", "value": "medium"}, {"id": "fastMode", "value": true}],
+        "T3": [{"id": "reasoning_effort", "value": "low"}, {"id": "fastMode", "value": true}],
+        "T4": [{"id": "reasoning_effort", "value": "low"}, {"id": "fastMode", "value": true}]
       }
     },
     {
@@ -355,15 +355,15 @@
       }
     },
     {
-      "id": "grok:grok-4.7-build-fast",
-      "providerInstanceId": "grok",
-      "model": "grok-4.7-build-fast",
+      "id": "cursor:grok-4.6",
+      "providerInstanceId": "cursor",
+      "model": "grok-4.6",
       "lab": "xai",
       "tier": "T3",
-      "buckets": [["grok", "subscription"]],
+      "buckets": [["cursor", "totalPercentUsed"], ["cursor", "apiPercentUsed"]],
       "options_by_tier": {
-        "T3": [{"id": "reasoningEffort", "value": "low"}],
-        "T4": [{"id": "reasoningEffort", "value": "low"}]
+        "T3": [{"id": "effort", "value": "low"}, {"id": "fastMode", "value": true}],
+        "T4": [{"id": "effort", "value": "low"}, {"id": "fastMode", "value": true}]
       }
     }
   ]

@@ -122,19 +122,27 @@ def _sample_payloads() -> dict[str, dict]:
                 ],
             },
         },
-        "grok": {
+        "cursor": {
             "checkedAt": "2026-12-13T18:28:00Z",
             "usageLimits": {
                 "checkedAt": "2026-12-13T18:28:00Z",
                 "windows": [
                     {
-                        "id": "subscription",
-                        "kind": "weekly",
-                        "label": "Weekly",
+                        "id": "totalPercentUsed",
+                        "kind": "monthly",
+                        "label": "Overall",
                         "usedPercent": 2,
-                        "windowDurationMins": 10080,
-                        "resetsAt": "2026-12-19T20:40:29Z",
-                    }
+                        "windowDurationMins": 44640,
+                        "resetsAt": "2027-01-07T18:42:00Z",
+                    },
+                    {
+                        "id": "apiPercentUsed",
+                        "kind": "monthly",
+                        "label": "Other Models",
+                        "usedPercent": 2,
+                        "windowDurationMins": 44640,
+                        "resetsAt": "2027-01-07T18:42:00Z",
+                    },
                 ],
             },
         },
@@ -197,15 +205,16 @@ def test_codex_critical_blocked_and_muse_upshifts_t2_t3(tmp_path: Path) -> None:
 def test_quality_floor_never_downgrades_t1(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     payloads = _sample_payloads()
-    # Make Grok expiring too — Grok only has T2/T3 models, so T1 must NEVER pick Grok.
-    payloads["grok"]["usageLimits"]["windows"][0]["resetsAt"] = "2026-12-13T21:00:00Z"
+    # Make Grok Build (cursor) expiring too — cursor only has T2/T3 models, so T1 must NEVER pick cursor.
+    for w in payloads["cursor"]["usageLimits"]["windows"]:
+        w["resetsAt"] = "2026-12-13T21:00:00Z"
     payloads["muse"]["usageLimits"]["windows"][1]["usedPercent"] = 95
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
 
     res = rc.pick_routes(cfg, snap, task_tier="T1", kind="build", orchestrator="codex", dry_run=True)
     pick = res["picks"][0]
     assert pick["laneTier"] == "T1"
-    assert pick["providerInstanceId"] != "grok"
+    assert pick["providerInstanceId"] != "cursor"
 
 
 def test_cross_lab_review_blocks_antigravity_3p_for_anthropic_author(tmp_path: Path) -> None:
@@ -348,13 +357,15 @@ def test_unstarted_5h_anchor_preserved_for_single_t3(tmp_path: Path) -> None:
     payloads["claudeAgent"]["usageLimits"]["windows"][0]["usedPercent"] = 95
     payloads["claude-second"]["usageLimits"]["windows"][0]["usedPercent"] = 95
     payloads["muse"]["usageLimits"]["windows"][1]["usedPercent"] = 95
-    # Give Grok +18pp slack to tie Antigravity 3P (+18pp slack) on weekly pace.
-    payloads["grok"]["usageLimits"]["windows"][0]["resetsAt"] = "2026-12-18T12:00:00Z"
+    # Give cursor (Grok Build) ~+18pp slack (6 days elapsed of 31d = 19.4%, 2% used -> +17.4pp; set 1% used -> +18.4pp) to tie Antigravity 3P (+18pp).
+    for w in payloads["cursor"]["usageLimits"]["windows"]:
+        w["usedPercent"] = 1
+        w["resetsAt"] = "2027-01-07T18:42:00Z"
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
 
     res = rc.pick_routes(cfg, snap, task_tier="T3", kind="mechanical", orchestrator="codex", count=1, dry_run=True)
-    # Must prefer Grok T3 (no unstarted 5h anchor) over tripping Antigravity 3P's unstarted 5h clock.
-    assert res["picks"][0]["providerInstanceId"] == "grok"
+    # Must prefer cursor T3 (no unstarted 5h anchor) over tripping Antigravity 3P's unstarted 5h clock.
+    assert res["picks"][0]["providerInstanceId"] == "cursor"
 
 
 def test_affinity_key_cache_warmth_stickiness(tmp_path: Path) -> None:
@@ -407,7 +418,7 @@ def test_past_reset_timestamp_clears_expiring_state(tmp_path: Path) -> None:
     payloads = _sample_payloads()
     # 2 minutes AFTER Muse's 2026-12-14T00:00:00Z reset, while cache still holds pre-reset 40% / resetsAt.
     after_reset = dt.datetime(2026, 12, 14, 0, 2, 0, tzinfo=dt.timezone.utc)
-    for p in ("codex", "claudeAgent", "claude-second", "muse", "grok"):
+    for p in ("codex", "claudeAgent", "claude-second", "muse", "cursor"):
         payloads[p]["checkedAt"] = "2026-12-13T23:50:00Z"
         payloads[p]["usageLimits"]["checkedAt"] = "2026-12-13T23:50:00Z"
     snap = rc.load_quota_snapshot(cfg, now=after_reset, raw_provider_payloads=payloads, ledger_entries=[])
@@ -434,7 +445,7 @@ def test_doctor_treats_idle_cache_as_warn_not_fail(tmp_path: Path, monkeypatch: 
             "claude-second": 4.0,
             "antigravity": 0.5,
             "muse": 360.0,   # 6h idle -> WARN
-            "grok": 10.0,
+            "cursor": 10.0,
         },
         provider_errors={},
     )
@@ -515,12 +526,12 @@ def test_exclude_providers_and_allow_providers_filters(tmp_path: Path) -> None:
         task_tier="T2",
         kind="build",
         orchestrator="codex",
-        allow_providers=["grok"],
+        allow_providers=["cursor"],
         dry_run=False,
     )
-    assert r_allow["picks"][0]["providerInstanceId"] == "grok"
+    assert r_allow["picks"][0]["providerInstanceId"] == "cursor"
     logged = rc.read_ledger_entries(Path(cfg["settings"]["ledger_path"]), now=NOW)
-    assert logged[-1]["allowProviders"] == ["grok"]
+    assert logged[-1]["allowProviders"] == ["cursor"]
     assert logged[-1]["excludeProviders"] is None
 
 
@@ -533,7 +544,8 @@ def test_two_stage_fallback_never_self_picks_scarce_when_other_provider_availabl
     payloads["claude-second"]["usageLimits"]["windows"][0]["usedPercent"] = 60
     payloads["muse"]["usageLimits"]["windows"][1]["usedPercent"] = 55
     payloads["muse"]["usageLimits"]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
-    payloads["grok"]["usageLimits"]["windows"][0]["usedPercent"] = 50
+    for w in payloads["cursor"]["usageLimits"]["windows"]:
+        w["usedPercent"] = 50
     payloads["antigravity"]["accounts"][0]["windows"][1]["usedPercent"] = 65
     payloads["antigravity"]["accounts"][0]["windows"][3]["usedPercent"] = 50
     payloads["antigravity"]["accounts"][0]["windows"][3]["resetsAt"] = "2026-12-19T22:00:00Z"
@@ -557,7 +569,7 @@ def test_orchestrator_pool_excludes_grok_and_muse_even_when_expiring(tmp_path: P
     assert orch
     allowed_provs = {"claudeAgent", "claude-second", "antigravity", "codex"}
     assert all(o["providerInstanceId"] in allowed_provs for o in orch)
-    assert all(o["providerInstanceId"] not in ("muse", "grok") for o in orch)
+    assert all(o["providerInstanceId"] not in ("muse", "cursor") for o in orch)
 
 
 def test_provider_summary_state_uses_primary_weekly_bucket(tmp_path: Path) -> None:
@@ -574,4 +586,16 @@ def test_provider_summary_state_uses_primary_weekly_bucket(tmp_path: Path) -> No
     assert by_bid["3p-weekly"] == "CRITICAL"
     assert by_bid["gemini-weekly"] != "CRITICAL"
     assert agy["summaryState"] == by_bid["gemini-weekly"]
+
+
+def test_credit_alert_waits_when_auto_reset_imminent(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    payloads = _sample_payloads()
+    # Codex is at 97% used, but resets naturally in 30 minutes (2026-12-13T19:12:00Z).
+    payloads["codex"]["usageLimits"]["windows"][0]["resetsAt"] = "2026-12-13T19:12:00Z"
+    snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
+    report = rc.build_status_report(cfg, snap)
+    by_prov = {a["provider"]: a for a in report["creditAlerts"]}
+    assert by_prov["codex"]["recommendation"] == "WAIT_FOR_AUTO_RESET"
+
 

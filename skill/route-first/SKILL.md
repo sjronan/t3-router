@@ -5,7 +5,7 @@ description: Use before spawning delegated subagents or parallel tasks in T3 Cod
 
 # Route-First (T3 Subscription Router)
 
-Distribute delegated work across your configured T3 Code subscriptions (e.g. `codex`, `claudeAgent`, `claude-second`, `antigravity`, `muse`, `grok`) using live quota and pacing instead of defaulting back to your own subscription.
+Distribute delegated work across your configured T3 Code subscriptions (e.g. `codex`, `claudeAgent`, `claude-second`, `antigravity`, `muse`, `cursor`) using live quota and pacing instead of defaulting back to your own subscription.
 
 ## 1. Overhead Floor (Do NOT Delegate)
 Keep work inline when any of these holds (unless independent cross-lab review is required):

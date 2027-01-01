@@ -63,8 +63,8 @@
     "muse": {
       "display_name": "Muse Max",
       "lab": "meta",
-      "source": "t3_cache",
-      "cache_file": "muse.json",
+      "source": "http_quota",
+      "quota_url": "http://127.0.0.1:3775/quota",
       "capacity_weight": 1.0,
       "primary_weekly_bucket": "weekly"
     },

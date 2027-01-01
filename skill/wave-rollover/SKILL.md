@@ -1,6 +1,6 @@
 ---
 name: wave-rollover
-description: Automate wave-by-wave rollover of long goal builds in T3 Code: checkpoint state, write HANDOFF-wave-N.md, launch a fresh Wave N+1 master orchestrator on the best eligible lab (or pinned lab), verify it started, and settle this thread.
+description: "Automate wave-by-wave rollover of long goal builds in T3 Code: checkpoint state, write HANDOFF-wave-N.md, launch a fresh Wave N+1 master orchestrator on the best eligible lab (or pinned lab), verify it started, and settle this thread."
 ---
 
 # Wave Rollover (Fresh Master Orchestrator Handoff)
@@ -28,6 +28,8 @@ Stop and report to the user instead of launching Wave `N+1` if:
    Include ONLY high-signal state (target ≤80 lines):
    - **Wave:** `Wave <N> -> Wave <N+1>` (and `max_waves`)
    - **Workspace:** exact repo/worktree path, branch, HEAD SHA, open PRs
+   - **User intent** — Preserve the original objective, the user's latest corrections, remaining acceptance criteria, and pending decisions. Mark superseded instructions as inactive.
+   - **Boundaries** — Record current scope limits and prohibitions, plus any revoked permissions. Never infer approval or reuse revoked permissions.
    - **Done (verified):** bullet list with passing check commands & SHAs
    - **Next Wave Checklist:** exact ordered tasks for Wave `N+1` (plus remaining waves)
    - **Constraints / Charter:** `pinned_orchestrator` (if any), `exclude_providers`/`allow_providers`, merge policy (`full-stop` vs `full-send`), and non-obvious gotchas

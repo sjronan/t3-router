@@ -409,6 +409,10 @@ def _fetch_http_json(url: str, timeout: float = 8.5) -> dict[str, Any]:
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _is_unused_window_body(text: str) -> bool:
+    return "server_sent_no_usage" in text.lower()
+
+
 def _extract_credit_alerts(
     provider: str,
     reset_credits: dict[str, Any] | None,
@@ -561,31 +565,86 @@ def load_quota_snapshot(
                 )
             )
 
-        elif source == "http_antigravity":
+        elif source in ("http_antigravity", "http_quota"):
             payload = None
+            unused_window = False
             if raw_provider_payloads is not None:
                 payload = raw_provider_payloads.get(prov_id)
+                if isinstance(payload, dict) and _is_unused_window_body(str(payload.get("error") or "")):
+                    unused_window = True
             else:
-                url = str(settings.get("antigravity_quota_url", "http://127.0.0.1:3774/quota"))
+                url = str(
+                    pmeta.get("quota_url")
+                    or settings.get("antigravity_quota_url", "http://127.0.0.1:3774/quota")
+                )
                 try:
                     payload = _fetch_http_json(url)
+                    if isinstance(payload, dict) and _is_unused_window_body(str(payload.get("error") or "")):
+                        unused_window = True
+                except urllib.error.HTTPError as exc:
+                    body = ""
+                    try:
+                        body = exc.read().decode("utf-8", errors="replace")
+                    except OSError:
+                        pass
+                    if _is_unused_window_body(body):
+                        unused_window = True
+                    else:
+                        snap.provider_errors[prov_id] = f"quota bridge error: {exc}"
+                        snap.provider_ages_min[prov_id] = None
+                        continue
                 except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
                     snap.provider_errors[prov_id] = f"quota bridge error: {exc}"
                     snap.provider_ages_min[prov_id] = None
                     continue
 
+            if unused_window:
+                # Provider has not been used yet in the new window; treat configured buckets as fresh 0% used.
+                seen_bids: list[str] = []
+                primary_bid = pmeta.get("primary_weekly_bucket")
+                if isinstance(primary_bid, str) and primary_bid:
+                    seen_bids.append(primary_bid)
+                for lane in cfg.get("lanes", []):
+                    for bprov, bid in lane.get("buckets", []):
+                        if bprov == prov_id and bid not in seen_bids:
+                            seen_bids.append(str(bid))
+                age_min = 0.0
+                snap.provider_ages_min[prov_id] = age_min
+                for bid in seen_bids or ["weekly"]:
+                    kind = "session" if ("session" in bid.lower() or "5h" in bid.lower()) else "weekly"
+                    dur = _default_duration_mins(kind)
+                    res_pct = reserved_by_bucket.get((prov_id, bid), 0.0)
+                    bs = classify_bucket(
+                        prov_id,
+                        bid,
+                        kind,
+                        f"{bid.title()} (unused window)",
+                        0.0,
+                        res_pct,
+                        dur,
+                        None,
+                        False,
+                        age_min,
+                        now_dt,
+                        settings,
+                    )
+                    snap.buckets[(prov_id, bid)] = bs
+                continue
+
             if not isinstance(payload, dict):
-                snap.provider_errors[prov_id] = "invalid antigravity quota payload"
+                snap.provider_errors[prov_id] = "invalid quota payload"
                 snap.provider_ages_min[prov_id] = None
                 continue
 
-            accounts = payload.get("accounts") or []
+            accounts = [a for a in (payload.get("accounts") or []) if isinstance(a, dict)]
+            # Multi-account hubs: keep only this provider's account when identified.
+            own = [a for a in accounts if a.get("providerInstanceId") == prov_id]
             windows: list[dict[str, Any]] = []
-            for acct in accounts:
-                if isinstance(acct, dict) and isinstance(acct.get("windows"), list):
+            for acct in own or accounts:
+                if isinstance(acct.get("windows"), list):
                     windows.extend(w for w in acct["windows"] if isinstance(w, dict))
             if not windows:
-                snap.provider_errors[prov_id] = "antigravity quota returned no windows"
+                snap.provider_errors[prov_id] = "quota bridge returned no windows"
                 snap.provider_ages_min[prov_id] = None
                 continue
 

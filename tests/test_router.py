@@ -99,10 +99,13 @@ def _sample_payloads() -> dict[str, dict]:
             },
         },
         "muse": {
-            "checkedAt": "2026-12-13T18:40:00Z",
-            "usageLimits": {
-                "checkedAt": "2026-12-13T18:40:00Z",
-                "windows": [
+            "version": 1,
+            "accounts": [
+                {
+                    "id": "muse",
+                    "label": "Muse Code Max Usage",
+                    "providerInstanceId": "muse",
+                    "windows": [
                     {
                         "id": "session",
                         "kind": "session",
@@ -119,8 +122,9 @@ def _sample_payloads() -> dict[str, dict]:
                         "windowDurationMins": 10080,
                         "resetsAt": "2026-12-14T00:00:00Z",
                     },
-                ],
-            },
+                    ],
+                }
+            ],
         },
         "cursor": {
             "checkedAt": "2026-12-13T18:28:00Z",
@@ -208,7 +212,7 @@ def test_quality_floor_never_downgrades_t1(tmp_path: Path) -> None:
     # Make Grok Build (cursor) expiring too — cursor only has T2/T3 models, so T1 must NEVER pick cursor.
     for w in payloads["cursor"]["usageLimits"]["windows"]:
         w["resetsAt"] = "2026-12-13T21:00:00Z"
-    payloads["muse"]["usageLimits"]["windows"][1]["usedPercent"] = 95
+    payloads["muse"]["accounts"][0]["windows"][1]["usedPercent"] = 95
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
 
     res = rc.pick_routes(cfg, snap, task_tier="T1", kind="build", orchestrator="codex", dry_run=True)
@@ -221,7 +225,7 @@ def test_cross_lab_review_blocks_antigravity_3p_for_anthropic_author(tmp_path: P
     cfg = _cfg(tmp_path)
     payloads = _sample_payloads()
     # Block Muse and Codex so Antigravity 3P Opus is very attractive, but author is anthropic.
-    payloads["muse"]["usageLimits"]["windows"][1]["usedPercent"] = 95
+    payloads["muse"]["accounts"][0]["windows"][1]["usedPercent"] = 95
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
 
     res = rc.pick_routes(cfg, snap, task_tier="T1", kind="review", orchestrator="claudeAgent", exclude_lab="anthropic", dry_run=True)
@@ -245,9 +249,14 @@ def test_credit_alerts_kept_outside_score_with_rebate_guidance(tmp_path: Path) -
 def test_stale_cache_disables_upshift(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     payloads = _sample_payloads()
-    # Make Muse cache 3 hours old (>120m TTL)
-    payloads["muse"]["checkedAt"] = "2026-12-13T15:30:00Z"
-    payloads["muse"]["usageLimits"]["checkedAt"] = "2026-12-13T15:30:00Z"
+    # Staleness only exists on the t3_cache path; serve Muse's fixture windows
+    # as a cache payload checked 3 hours ago (>120m TTL).
+    cfg["providers"]["muse"] = {**cfg["providers"]["muse"], "source": "t3_cache"}
+    windows = payloads["muse"]["accounts"][0]["windows"]
+    payloads["muse"] = {
+        "checkedAt": "2026-12-13T15:30:00Z",
+        "usageLimits": {"checkedAt": "2026-12-13T15:30:00Z", "windows": windows},
+    }
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
 
     assert snap.buckets[("muse", "weekly")].stale is True
@@ -262,7 +271,7 @@ def test_batch_spreading_and_ledger_reservations(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     payloads = _sample_payloads()
     # Remove Muse expiring spike so SURPLUS lanes compete cleanly and spread across providers.
-    payloads["muse"]["usageLimits"]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
+    payloads["muse"]["accounts"][0]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
 
     res = rc.pick_routes(cfg, snap, task_tier="T2", kind="build", orchestrator="codex", count=6, dry_run=False)
@@ -326,7 +335,7 @@ def test_failure_escalation_and_exclude_lane(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     payloads = _sample_payloads()
     # Remove Muse expiry spike so normal T3 -> T2 escalation is clear.
-    payloads["muse"]["usageLimits"]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
+    payloads["muse"]["accounts"][0]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
 
     r1 = rc.pick_routes(cfg, snap, task_tier="T3", kind="mechanical", orchestrator="codex", dry_run=True)
@@ -356,7 +365,7 @@ def test_unstarted_5h_anchor_preserved_for_single_t3(tmp_path: Path) -> None:
     payloads["codex"]["usageLimits"]["windows"][0]["usedPercent"] = 97
     payloads["claudeAgent"]["usageLimits"]["windows"][0]["usedPercent"] = 95
     payloads["claude-second"]["usageLimits"]["windows"][0]["usedPercent"] = 95
-    payloads["muse"]["usageLimits"]["windows"][1]["usedPercent"] = 95
+    payloads["muse"]["accounts"][0]["windows"][1]["usedPercent"] = 95
     # Give cursor (Grok Build) ~+18pp slack (6 days elapsed of 31d = 19.4%, 2% used -> +17.4pp; set 1% used -> +18.4pp) to tie Antigravity 3P (+18pp).
     for w in payloads["cursor"]["usageLimits"]["windows"]:
         w["usedPercent"] = 1
@@ -371,7 +380,7 @@ def test_unstarted_5h_anchor_preserved_for_single_t3(tmp_path: Path) -> None:
 def test_affinity_key_cache_warmth_stickiness(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     payloads = _sample_payloads()
-    payloads["muse"]["usageLimits"]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
+    payloads["muse"]["accounts"][0]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
     # Prior pick 2 minutes ago on claude-second:claude-sonnet-5-6 with affinityKey="fc-pr42"
     prior_entries = [
         {
@@ -418,9 +427,18 @@ def test_past_reset_timestamp_clears_expiring_state(tmp_path: Path) -> None:
     payloads = _sample_payloads()
     # 2 minutes AFTER Muse's 2026-12-14T00:00:00Z reset, while cache still holds pre-reset 40% / resetsAt.
     after_reset = dt.datetime(2026, 12, 14, 0, 2, 0, tzinfo=dt.timezone.utc)
-    for p in ("codex", "claudeAgent", "claude-second", "muse", "cursor"):
+    for p in ("codex", "claudeAgent", "claude-second", "cursor"):
         payloads[p]["checkedAt"] = "2026-12-13T23:50:00Z"
         payloads[p]["usageLimits"]["checkedAt"] = "2026-12-13T23:50:00Z"
+    # Past-reset staleness is a t3_cache behavior; serve Muse's windows that way.
+    cfg["providers"]["muse"] = {**cfg["providers"]["muse"], "source": "t3_cache"}
+    payloads["muse"] = {
+        "checkedAt": "2026-12-13T23:50:00Z",
+        "usageLimits": {
+            "checkedAt": "2026-12-13T23:50:00Z",
+            "windows": payloads["muse"]["accounts"][0]["windows"],
+        },
+    }
     snap = rc.load_quota_snapshot(cfg, now=after_reset, raw_provider_payloads=payloads, ledger_entries=[])
 
     mw = snap.buckets[("muse", "weekly")]
@@ -505,7 +523,7 @@ def test_circuit_breaker_resolves_lane_id_from_pick_and_ignores_charter_rejected
 def test_exclude_providers_and_allow_providers_filters(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path)
     payloads = _sample_payloads()
-    payloads["muse"]["usageLimits"]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
+    payloads["muse"]["accounts"][0]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
     snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
 
     r_excl = rc.pick_routes(
@@ -542,8 +560,8 @@ def test_two_stage_fallback_never_self_picks_scarce_when_other_provider_availabl
     payloads["codex"]["usageLimits"]["windows"][0]["usedPercent"] = 55
     payloads["claudeAgent"]["usageLimits"]["windows"][0]["usedPercent"] = 80
     payloads["claude-second"]["usageLimits"]["windows"][0]["usedPercent"] = 60
-    payloads["muse"]["usageLimits"]["windows"][1]["usedPercent"] = 55
-    payloads["muse"]["usageLimits"]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
+    payloads["muse"]["accounts"][0]["windows"][1]["usedPercent"] = 55
+    payloads["muse"]["accounts"][0]["windows"][1]["resetsAt"] = "2026-12-19T22:00:00Z"
     for w in payloads["cursor"]["usageLimits"]["windows"]:
         w["usedPercent"] = 50
     payloads["antigravity"]["accounts"][0]["windows"][1]["usedPercent"] = 65
@@ -597,5 +615,46 @@ def test_credit_alert_waits_when_auto_reset_imminent(tmp_path: Path) -> None:
     report = rc.build_status_report(cfg, snap)
     by_prov = {a["provider"]: a for a in report["creditAlerts"]}
     assert by_prov["codex"]["recommendation"] == "WAIT_FOR_AUTO_RESET"
+
+
+def test_http_quota_unused_window_503_treated_as_fresh_zero_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import urllib.error
+
+    cfg = _cfg(tmp_path)
+    payloads = _sample_payloads()
+    # 1. Payload dict with server_sent_no_usage error.
+    payloads["muse"] = {
+        "error": "muse usage returned no allowance: server_sent_no_usage; this can happen before your first use in a new window"
+    }
+    snap = rc.load_quota_snapshot(cfg, now=NOW, raw_provider_payloads=payloads, ledger_entries=[])
+    assert "muse" not in snap.provider_errors
+    assert snap.buckets[("muse", "weekly")].used_pct == 0.0
+    assert snap.buckets[("muse", "weekly")].state == "SURPLUS"
+    assert snap.buckets[("muse", "session")].used_pct == 0.0
+    assert snap.buckets[("muse", "session")].resets_at is None
+
+    # 2. HTTP 503 HTTPError with server_sent_no_usage body (live :3775/quota behavior).
+    cfg_muse_only = copy.deepcopy(cfg)
+    cfg_muse_only["providers"] = {"muse": cfg["providers"]["muse"]}
+
+    def _raise_503(url: str, timeout: float = 8.5) -> dict:
+        body = b'{"error": "muse usage returned no allowance: server_sent_no_usage"}'
+        raise urllib.error.HTTPError(url, 503, "Service Unavailable", {}, io.BytesIO(body))  # type: ignore[arg-type]
+
+    monkeypatch.setattr(rc, "_fetch_http_json", _raise_503)
+    snap2 = rc.load_quota_snapshot(cfg_muse_only, now=NOW, raw_provider_payloads=None, ledger_entries=[])
+    assert "muse" not in snap2.provider_errors
+    assert snap2.provider_ages_min["muse"] == 0.0
+    assert snap2.buckets[("muse", "weekly")].state == "SURPLUS"
+
+    # 3. Real 503 without server_sent_no_usage still surfaces as provider_error.
+    def _raise_real_503(url: str, timeout: float = 8.5) -> dict:
+        raise urllib.error.HTTPError(url, 503, "Service Unavailable", {}, io.BytesIO(b'{"error": "upstream down"}'))  # type: ignore[arg-type]
+
+    monkeypatch.setattr(rc, "_fetch_http_json", _raise_real_503)
+    snap3 = rc.load_quota_snapshot(cfg_muse_only, now=NOW, raw_provider_payloads=None, ledger_entries=[])
+    assert "muse" in snap3.provider_errors
+
 
 
